@@ -3603,5 +3603,33 @@ window.WINYLOWE_DATA = [
         "durationSeconds": 2656
       }
     ]
+  },
+  {
+    "id": 141,
+    "number": "131",
+    "year": "2026",
+    "month": "11",
+    "spotkanie": "134",
+    "isSpecial": false,
+    "albums": [
+      {
+        "slot": 1,
+        "artist": "Czesław Niemen",
+        "album": "Enigmatic",
+        "releaseYear": "1970",
+        "cover": "assets/covers/czeslaw-niemen-enigmatic-30bef476.jpg",
+        "genre": "Rock progresywny",
+        "durationSeconds": 2306
+      },
+      {
+        "slot": 2,
+        "artist": "Dave Brubeck",
+        "album": "Time Out",
+        "releaseYear": "1959",
+        "cover": "assets/covers/dave-brubeck-time-out-2ac436df.jpg",
+        "genre": "Jazz",
+        "durationSeconds": 2315
+      }
+    ]
   }
 ];
