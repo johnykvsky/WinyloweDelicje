@@ -239,7 +239,7 @@ def map_genre_to_canonical(raw_genre: str) -> Optional[str]:
         return "Muzyka elektroniczna"
     if any(k in g_lower for k in ["classical", "klasyczna", "symphony", "orchestra", "concerto", "baroque", "chopin"]):
         return "Muzyka klasyczna"
-    if any(k in g_lower for k in ["soundtrack", "ost", "score", "original motion picture"]):
+    if any(k in g_lower for k in ["soundtrack", "original motion picture"]) or re.search(r"\b(ost|score)\b", g_lower):
         return "OST"
     if any(k in g_lower for k in ["musical"]):
         return "Musical"
@@ -247,6 +247,8 @@ def map_genre_to_canonical(raw_genre: str) -> Optional[str]:
         return "Poezja śpiewana"
     if any(k in g_lower for k in ["folk"]):
         return "Folk"
+    if re.search(r"\bpop\s*[/&-]\s*rock\b|\brock\s*[/&-]\s*pop\b", g_lower):
+        return "Rock"
     if any(k in g_lower for k in ["pop", "disco", "dance"]):
         return "Pop"
     if any(k in g_lower for k in ["rock", "rock & roll"]):
@@ -294,26 +296,49 @@ def optimize_image_file(filepath: str) -> bool:
 
 
 def download_and_optimize_image(url: str, dest_path: str) -> bool:
+    """Download to a temp file, optimize it, and only then move it into place.
+
+    On any failure the temp file is removed, so no broken or partial cover
+    is left at dest_path (and an existing cover there is kept intact).
+    """
+    os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+    part_path = dest_path + ".part"
+
+    def _valid_download() -> bool:
+        return os.path.exists(part_path) and os.path.getsize(part_path) >= 1000
+
     try:
-        os.makedirs(os.path.dirname(dest_path), exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(req, timeout=15) as resp, open(dest_path, "wb") as f:
-            f.write(resp.read())
-        if not os.path.exists(dest_path) or os.path.getsize(dest_path) < 1000:
-            return False
-        return optimize_image_file(dest_path)
-    except Exception:
+        ok = False
         try:
-            subprocess.run(
-                ["curl", "-sL", "-A", USER_AGENT, "-o", dest_path, url],
-                check=True,
-                timeout=15,
-            )
-            if os.path.exists(dest_path) and os.path.getsize(dest_path) >= 1000:
-                return optimize_image_file(dest_path)
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=15) as resp, open(part_path, "wb") as f:
+                f.write(resp.read())
+            ok = _valid_download()
         except Exception:
-            pass
-        return False
+            ok = False
+
+        if not ok:
+            try:
+                subprocess.run(
+                    ["curl", "-fsSL", "-A", USER_AGENT, "-o", part_path, url],
+                    check=True,
+                    timeout=15,
+                )
+                ok = _valid_download()
+            except Exception:
+                ok = False
+
+        if not ok or not optimize_image_file(part_path):
+            return False
+        os.replace(part_path, dest_path)
+        return True
+    finally:
+        for leftover in (part_path, part_path + ".tmp.jpg"):
+            if os.path.exists(leftover):
+                try:
+                    os.remove(leftover)
+                except OSError:
+                    pass
 
 
 def search_itunes(artist: str, album: str) -> Dict[str, Any]:
@@ -509,7 +534,8 @@ def enrich_album(album_dict: dict, db_cache: dict, force: bool = False) -> dict:
         album_dict.pop("cover", None)
 
     # Najpierw sprawdzamy, czy artysta i album już znajdują się w naszej lokalnej bazie spotkań
-    cached = find_album_in_db(artist, album, db_cache)
+    # (z --force pomijamy lokalne źródła i pobieramy wszystko z sieci)
+    cached = None if force else find_album_in_db(artist, album, db_cache)
     if cached:
         print(f"  [OK] Znaleziono album w dotychczasowej bazie spotkań ({cached.get('artist')} – \"{cached.get('album')}\")")
 
@@ -540,7 +566,7 @@ def enrich_album(album_dict: dict, db_cache: dict, force: bool = False) -> dict:
         else:
             slug = slugify(artist, album)
             candidate_cover = f"assets/covers/{slug}.jpg"
-            if os.path.exists(os.path.join(BASE_DIR, candidate_cover)):
+            if not force and os.path.exists(os.path.join(BASE_DIR, candidate_cover)):
                 album_dict["cover"] = candidate_cover
                 print(f"  [OK] Okładka (istnieje już w assets/covers/): {album_dict['cover']}")
 
@@ -605,6 +631,13 @@ def enrich_album(album_dict: dict, db_cache: dict, force: bool = False) -> dict:
                     print(f"  [OK] Zapisano i zoptymalizowano okładkę: {rel_path}")
                 else:
                     print(f"  [!] Nie udało się pobrać okładki z: {cover_url}")
+
+    # --force: jeśli nie udało się pobrać nowej okładki, zostawiamy dotychczasową
+    if force and not album_dict.get("cover"):
+        existing = f"assets/covers/{slugify(artist, album)}.jpg"
+        if os.path.exists(os.path.join(BASE_DIR, existing)):
+            album_dict["cover"] = existing
+            print(f"  [OK] Pozostawiono dotychczasową okładkę: {existing}")
 
     return album_dict
 
@@ -790,12 +823,6 @@ def run_deployment():
     else:
         next_number = 1
         next_spotkanie = 1
-
-    # Ensure covers in destination are optimized
-    for a in albums:
-        cov_path = os.path.join(BASE_DIR, a["cover"])
-        if os.path.exists(cov_path):
-            optimize_image_file(cov_path)
 
     # 5. Build new meeting object
     new_meeting = {
