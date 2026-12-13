@@ -3631,5 +3631,33 @@ window.WINYLOWE_DATA = [
         "durationSeconds": 2315
       }
     ]
+  },
+  {
+    "id": 142,
+    "number": "132",
+    "year": "2026",
+    "month": "12",
+    "spotkanie": "135",
+    "isSpecial": false,
+    "albums": [
+      {
+        "slot": 1,
+        "artist": "Budka Suflera",
+        "album": "Cień wielkiej góry",
+        "releaseYear": "1975",
+        "cover": "assets/covers/budka-suflera-cien-wielkiej-gory-4d70cc0c.jpg",
+        "genre": "Rock",
+        "durationSeconds": 2514
+      },
+      {
+        "slot": 2,
+        "artist": "The Beatles",
+        "album": "Rubber Soul",
+        "releaseYear": "1965",
+        "cover": "assets/covers/the-beatles-rubber-soul-6c1ee21d.jpg",
+        "genre": "Rock",
+        "durationSeconds": 2327
+      }
+    ]
   }
 ];
